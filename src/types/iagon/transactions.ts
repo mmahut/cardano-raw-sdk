@@ -116,6 +116,17 @@ export interface GroupedDetailedTxHistoryResponse {
   last_updated: LastUpdated;
 }
 
+export interface GetTransactionHistoryOpts {
+  /** address for which to fetch transaction history */
+  address: string;
+  /** Optional: Limit number of results */
+  limit?: number;
+  /** Optional: Offset for pagination */
+  offset?: number;
+  /** Optional: Start slot for filtering transactions */
+  fromSlot?: number;
+}
+
 export interface TransferResponse {
   success: boolean;
   data: {

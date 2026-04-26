@@ -5,11 +5,11 @@
 
 import { Logger, stakeAddressBytesPrefix } from "../../../utils/index.js";
 import { RewardsData, CardanoRewardWithdrawal } from "../../../types/index.js";
-import { IagonApiService } from "../../index.js";
+import type { ICardanoProvider } from "../../../providers/ICardanoProvider.js";
 
 export class RewardsQueryService {
   constructor(
-    private readonly iagonApiService: IagonApiService,
+    private readonly iagonApiService: ICardanoProvider,
     private readonly logger: Logger
   ) {}
 

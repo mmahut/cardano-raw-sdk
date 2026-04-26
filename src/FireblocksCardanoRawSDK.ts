@@ -92,6 +92,10 @@ import {
 } from "./types/index.js";
 
 import { FireblocksService, IagonApiService, StakingService } from "./services/index.js";
+import type { ICardanoProvider } from "./providers/ICardanoProvider.js";
+import type { ProviderConfig } from "./providers/ProviderConfig.js";
+import { BlockfrostProvider } from "./providers/blockfrost/BlockfrostProvider.js";
+import { KoiosProvider } from "./providers/koios/KoiosProvider.js";
 import { CardanoAmounts, CardanoConstants, FireblocksWebhookConstants } from "./constants.js";
 
 import {
@@ -109,18 +113,23 @@ import { blake2b } from "blakejs";
 import crypto from "crypto";
 import { createRemoteJWKSet, compactVerify } from "jose";
 
-export interface SDKConfig {
+type BaseSDKConfig = {
   vaultAccountId: string;
   fireblocksService: FireblocksService;
-  iagonApiService: IagonApiService;
   stakingService: StakingService;
   network: Networks;
   logger: Logger;
-}
+};
+
+/** Use `provider` (preferred) or the deprecated `iagonApiService` alias — exactly one is required. */
+export type SDKConfig = BaseSDKConfig & (
+  | { provider: ICardanoProvider; iagonApiService?: never }
+  | { /** @deprecated Use provider */ iagonApiService: ICardanoProvider; provider?: never }
+);
 
 export class FireblocksCardanoRawSDK {
   private readonly fireblocksService: FireblocksService;
-  private readonly iagonApiService: IagonApiService;
+  private readonly provider: ICardanoProvider;
   private readonly stakingService: StakingService;
   private network: Networks;
   private vaultAccountId: string;
@@ -138,7 +147,7 @@ export class FireblocksCardanoRawSDK {
     this.logger = config.logger;
 
     this.fireblocksService = config.fireblocksService;
-    this.iagonApiService = config.iagonApiService;
+    this.provider = config.provider ?? config.iagonApiService!;
     this.stakingService = config.stakingService;
     this.network = config.network;
 
@@ -159,36 +168,54 @@ export class FireblocksCardanoRawSDK {
     fireblocksConfig: ConfigurationOptions;
     vaultAccountId: string;
     network: Networks;
-    iagonApiKey: string;
-    /** Asset metadata cache TTL in milliseconds (default: 1 hour) */
-    assetCacheTTL?: number;
-    /** Disable SSL certificate verification (use only in development) */
-    disableSslVerification?: boolean;
-  }): Promise<FireblocksCardanoRawSDK> => {
+  } & (
+    | { providerConfig: ProviderConfig; iagonApiKey?: never; assetCacheTTL?: never; disableSslVerification?: never }
+    | {
+        /** @deprecated Use providerConfig: { type: "iagon", apiKey: "..." } */
+        iagonApiKey: string;
+        providerConfig?: never;
+        /** @deprecated Use providerConfig.assetCacheTTL */
+        assetCacheTTL?: number;
+        /** @deprecated Use providerConfig.disableSslVerification */
+        disableSslVerification?: boolean;
+      }
+  )): Promise<FireblocksCardanoRawSDK> => {
     try {
       const logger = new Logger(`app:fireblocks-cardano-raw-sdk`);
 
-      const {
-        fireblocksConfig,
-        vaultAccountId,
-        network,
-        iagonApiKey,
-        assetCacheTTL,
-        disableSslVerification = false,
-      } = params;
+      const { fireblocksConfig, vaultAccountId, network } = params;
 
       if (network === Networks.PREVIEW) {
         throw new Error(`Unsupported network: ${network}`);
       }
 
+      const cfg: ProviderConfig = params.providerConfig ?? {
+        type: "iagon",
+        apiKey: params.iagonApiKey,
+        assetCacheTTL: params.assetCacheTTL,
+        disableSslVerification: params.disableSslVerification,
+      };
+
+      let provider: ICardanoProvider;
+      switch (cfg.type) {
+        case "iagon":
+          provider = new IagonApiService(
+            cfg.apiKey,
+            network,
+            cfg.assetCacheTTL,
+            cfg.disableSslVerification
+          );
+          break;
+        case "blockfrost":
+          provider = new BlockfrostProvider(cfg.projectId, network, cfg.assetCacheTTL);
+          break;
+        case "koios":
+          provider = new KoiosProvider(network, cfg.customUrl, cfg.assetCacheTTL);
+          break;
+      }
+
       const fireblocksService = new FireblocksService(fireblocksConfig);
-      const iagonApiService = new IagonApiService(
-        iagonApiKey,
-        network,
-        assetCacheTTL,
-        disableSslVerification
-      );
-      const stakingService = new StakingService(fireblocksService, iagonApiService, network);
+      const stakingService = new StakingService(fireblocksService, provider, network);
       const assetId = network === Networks.MAINNET ? SupportedAssets.ADA : SupportedAssets.ADA_TEST;
       const wallet = await fireblocksService.getVaultAccountAddress(vaultAccountId, assetId);
 
@@ -202,7 +229,7 @@ export class FireblocksCardanoRawSDK {
 
       const sdkInstance = new FireblocksCardanoRawSDK({
         fireblocksService,
-        iagonApiService,
+        provider,
         stakingService,
         network,
         vaultAccountId,
@@ -218,9 +245,13 @@ export class FireblocksCardanoRawSDK {
     }
   };
 
-  public checkIagonHealth = async (): Promise<HealthStatusResponse> => {
-    return await this.iagonApiService.checkHealth();
-  };
+  /** Provider-agnostic health check */
+  public checkProviderHealth = async (): Promise<HealthStatusResponse> =>
+    this.provider.checkHealth();
+
+  /** @deprecated Use checkProviderHealth() */
+  public checkIagonHealth = async (): Promise<HealthStatusResponse> =>
+    this.checkProviderHealth();
 
   /**
    * Get balance by address for a vault account
@@ -240,7 +271,7 @@ export class FireblocksCardanoRawSDK {
       `Getting balance for address ${address} (vault: ${this.vaultAccountId}, includeMetadata: ${includeMetadata})`
     );
 
-    const response = await this.iagonApiService.getBalanceByAddress({
+    const response = await this.provider.getBalanceByAddress({
       address,
       groupByPolicy,
     });
@@ -287,7 +318,7 @@ export class FireblocksCardanoRawSDK {
         const index = addrData.bip44AddressIndex || 0;
 
         try {
-          const balance = await this.iagonApiService.getBalanceByAddress({
+          const balance = await this.provider.getBalanceByAddress({
             address,
             groupByPolicy: groupBy === GroupByOptions.POLICY,
           });
@@ -321,7 +352,7 @@ export class FireblocksCardanoRawSDK {
       `Getting balance for credential ${credential} (includeMetadata: ${includeMetadata})`
     );
 
-    const response = await this.iagonApiService.getBalanceByCredential({
+    const response = await this.provider.getBalanceByCredential({
       credential,
       groupByPolicy,
     });
@@ -359,7 +390,7 @@ export class FireblocksCardanoRawSDK {
       `Getting balance for stake key ${stakeKey} (vault: ${this.vaultAccountId}, includeMetadata: ${includeMetadata})`
     );
 
-    const response = await this.iagonApiService.getBalanceByStakeKey({
+    const response = await this.provider.getBalanceByStakeKey({
       stakeKey,
       groupByPolicy,
     });
@@ -467,7 +498,7 @@ export class FireblocksCardanoRawSDK {
    * Fetches current network slot and returns TTL for transaction building.
    */
   private async fetchCurrentTtl(): Promise<number> {
-    const epochResponse = await this.iagonApiService.getCurrentEpoch();
+    const epochResponse = await this.provider.getCurrentEpoch();
     this.logger.info(`Current slot: ${epochResponse.data.tip.slot}, calculating TTL`);
     return calculateTtl(epochResponse.data.tip.slot);
   }
@@ -486,7 +517,7 @@ export class FireblocksCardanoRawSDK {
    * Fetches transaction history across all vault addresses.
    * Shared by getAllTransactionHistory() and getAllDetailedTxHistory().
    */
-  private async fetchAllVaultHistory<T extends { tx_hash: string; slot_no: number }>(
+  private async fetchAllVaultHistory<T extends { tx_hash: string; slot_no: number; block_no?: number; block_time?: string }>(
     fetchFn: (params: {
       address: string;
       limit?: number;
@@ -569,7 +600,14 @@ export class FireblocksCardanoRawSDK {
       transactions.forEach((tx) => flatData.push({ ...tx, address: addr.address }));
     });
 
-    flatData.sort((a, b) => (b.slot_no || 0) - (a.slot_no || 0));
+    // slot_no is 0 for Blockfrost/Koios (sentinel); fall back to block_no, then block_time.
+    flatData.sort((a, b) => {
+      const slotDiff = (b.slot_no || 0) - (a.slot_no || 0);
+      if (slotDiff !== 0) return slotDiff;
+      const blockDiff = (b.block_no || 0) - (a.block_no || 0);
+      if (blockDiff !== 0) return blockDiff;
+      return Number(b.block_time || 0) - Number(a.block_time || 0);
+    });
 
     const uniqueTransactions = flatData.filter(
       (tx, index, self) => index === self.findIndex((t) => t.tx_hash === tx.tx_hash)
@@ -598,7 +636,7 @@ export class FireblocksCardanoRawSDK {
   public getTransactionDetails = async (
     hash: string
   ): Promise<TransactionDetailsResponse | null> => {
-    return await this.iagonApiService.getTransactionDetails(hash);
+    return await this.provider.getTransactionDetails(hash);
   };
 
   /**
@@ -611,7 +649,7 @@ export class FireblocksCardanoRawSDK {
       `Getting UTXOs for vault ${this.vaultAccountId} at index ${index} (address: ${address})`
     );
 
-    return await this.iagonApiService.getUtxosByAddress(address);
+    return await this.provider.getUtxosByAddress(address);
   };
 
   /**
@@ -633,7 +671,7 @@ export class FireblocksCardanoRawSDK {
 
     const results = await Promise.all(
       addresses.map(async (addr) => {
-        const response = await this.iagonApiService.getUtxosByAddress(addr.address!);
+        const response = await this.provider.getUtxosByAddress(addr.address!);
         return {
           index: addr.bip44AddressIndex ?? 0,
           address: addr.address!,
@@ -661,7 +699,7 @@ export class FireblocksCardanoRawSDK {
       `Getting transaction history for vault ${this.vaultAccountId}, asset ${this.assetId}, at index ${index} (address: ${address})`
     );
 
-    return await this.iagonApiService.getTransactionHistory({ address, ...options });
+    return await this.provider.getTransactionHistory({ address, ...options });
   };
 
   /**
@@ -681,7 +719,7 @@ export class FireblocksCardanoRawSDK {
       `Getting detailed transaction history for vault ${this.vaultAccountId}, asset ${this.assetId}, at index ${index} (address: ${address})`
     );
 
-    return await this.iagonApiService.getDetailedTxHistory({ address, ...options });
+    return await this.provider.getDetailedTxHistory({ address, ...options });
   };
 
   /**
@@ -700,7 +738,7 @@ export class FireblocksCardanoRawSDK {
       `Getting transaction history for all addresses in vault ${this.vaultAccountId}`
     );
     return this.fetchAllVaultHistory<TransactionHistoryItem>(
-      (params) => this.iagonApiService.getTransactionHistory(params),
+      (params) => this.provider.getTransactionHistory(params),
       options
     ) as Promise<TransactionHistoryResponse | GroupedTransactionHistoryResponse>;
   };
@@ -721,7 +759,7 @@ export class FireblocksCardanoRawSDK {
       `Getting detailed transaction history for all addresses in vault ${this.vaultAccountId}`
     );
     return this.fetchAllVaultHistory<DetailedTransaction>(
-      (params) => this.iagonApiService.getDetailedTxHistory(params),
+      (params) => this.provider.getDetailedTxHistory(params),
       options
     ) as Promise<DetailedTxHistoryResponse | GroupedDetailedTxHistoryResponse>;
   };
@@ -739,7 +777,7 @@ export class FireblocksCardanoRawSDK {
     lock?: boolean;
   }) {
     const utxoResult = await fetchAndSelectUtxosForCnt({
-      iagonApiService: this.iagonApiService,
+      iagonApiService: this.provider,
       ...params,
     });
 
@@ -1152,7 +1190,7 @@ export class FireblocksCardanoRawSDK {
       const signedTransaction = await this.signTransaction(txBody);
 
       // Submit transaction to blockchain
-      const txHash = await submitTransaction(this.iagonApiService, signedTransaction);
+      const txHash = await submitTransaction(this.provider, signedTransaction);
 
       this.logger.info(`Transfer successful: ${txHash} (fee: ${feeFormatted.value} ADA)`);
 
@@ -1225,7 +1263,7 @@ export class FireblocksCardanoRawSDK {
     // Select UTxOs - prefer ADA-only, fall back to multi-asset if needed
     const { selectedUtxos, accumulatedAda, changeTokenAssets, minChangeLovelace } =
       await fetchAndSelectUtxosForAda({
-        iagonApiService: this.iagonApiService,
+        iagonApiService: this.provider,
         address: senderAddress,
         lovelaceAmount,
         transactionFee: CardanoAmounts.ESTIMATED_MAX_FEE,
@@ -1481,7 +1519,7 @@ export class FireblocksCardanoRawSDK {
 
     const { selectedUtxos, accumulatedAda, changeTokenAssets, minChangeLovelace, release } =
       await fetchAndSelectUtxosForMultiToken({
-        iagonApiService: this.iagonApiService,
+        iagonApiService: this.provider,
         address: senderAddress,
         tokens,
         transactionFee: CardanoAmounts.ESTIMATED_MAX_FEE,
@@ -1645,7 +1683,7 @@ export class FireblocksCardanoRawSDK {
       );
 
       const signedTransaction = await this.signTransaction(txBody);
-      const txHash = await submitTransaction(this.iagonApiService, signedTransaction);
+      const txHash = await submitTransaction(this.provider, signedTransaction);
 
       this.logger.info(
         `Multi-token transfer successful: ${txHash} (fee: ${feeFormatted.value} ADA)`
@@ -1700,7 +1738,7 @@ export class FireblocksCardanoRawSDK {
       const senderAddress = await this.getAddressByIndex(this.assetId, index);
       this.logger.info(`Consolidating UTxOs at address index ${index}: ${senderAddress}`);
 
-      const utxos = await fetchUtxos(this.iagonApiService, senderAddress);
+      const utxos = await fetchUtxos(this.provider, senderAddress);
 
       if (utxos.length < minUtxoCount) {
         throw new SdkApiError(
@@ -1730,7 +1768,7 @@ export class FireblocksCardanoRawSDK {
       );
 
       const signedTransaction = await this.signTransaction(txBody);
-      const txHash = await submitTransaction(this.iagonApiService, signedTransaction);
+      const txHash = await submitTransaction(this.provider, signedTransaction);
       this.logger.info(`UTxO consolidation successful: ${txHash}`);
 
       // Extract metadata from the single consolidated output
@@ -1965,7 +2003,7 @@ export class FireblocksCardanoRawSDK {
 
     this.logger.info(`Enriching webhook payload for ADA transaction: ${txHash}`);
 
-    const detailedTx = await this.iagonApiService.getTransactionDetails(txHash);
+    const detailedTx = await this.provider.getTransactionDetails(txHash);
 
     if (!detailedTx) {
       this.logger.warn(`Transaction not found: ${txHash}`);
@@ -2040,7 +2078,7 @@ export class FireblocksCardanoRawSDK {
           return null;
         }
 
-        const assetInfo = await this.iagonApiService.getAssetInfo(policyId, assetName);
+        const assetInfo = await this.provider.getAssetInfo(policyId, assetName);
         const amount = amounts.get(assetId) || "0";
         const decimals = assetInfo.data.metadata?.decimals || 0;
         const amountNumber = Number(amount);
@@ -2445,12 +2483,17 @@ export class FireblocksCardanoRawSDK {
     return this.fireblocksService;
   }
 
+  public getProvider(): ICardanoProvider {
+    return this.provider;
+  }
+
   /**
-   * Get direct access to the Iagon API service
-   * @internal - For advanced usage only
+   * @deprecated Use getProvider() instead.
+   * Return type is preserved as IagonApiService for backward compatibility.
+   * When the backing provider is not Iagon the cast is unsafe — migrate to getProvider().
    */
   public getIagonApiService(): IagonApiService {
-    return this.iagonApiService;
+    return this.provider as IagonApiService;
   }
 
   /**
@@ -2598,12 +2641,12 @@ export class FireblocksCardanoRawSDK {
     this.logger.info(`Getting staking account info for vault account ${vaultAccountId}`);
 
     const stakeAddress = await this.stakingService.getStakeAddress(vaultAccountId);
-    const response = await this.iagonApiService.getStakeAccountInfo(stakeAddress);
+    const response = await this.provider.getStakeAccountInfo(stakeAddress);
     return response.data;
   };
 
   public getCurrentEpoch = async (): Promise<CurrentEpochResponse> => {
-    return await this.iagonApiService.getCurrentEpoch();
+    return await this.provider.getCurrentEpoch();
   };
 
   /**
@@ -2805,7 +2848,7 @@ export class FireblocksCardanoRawSDK {
     skipCache: boolean = false
   ): Promise<AssetInfoResponse> {
     this.logger.info(`Getting asset info for ${policyId}.${assetName}`);
-    return await this.iagonApiService.getAssetInfo(policyId, assetName, skipCache);
+    return await this.provider.getAssetInfo(policyId, assetName, skipCache);
   }
 
   /**
@@ -2818,7 +2861,7 @@ export class FireblocksCardanoRawSDK {
    */
   public async getPoolInfo(poolId: string): Promise<PoolInfoResponse> {
     this.logger.info(`Getting pool info for ${poolId}`);
-    return await this.iagonApiService.getPoolInfo(poolId);
+    return await this.provider.getPoolInfo(poolId);
   }
 
   /**
@@ -2827,7 +2870,7 @@ export class FireblocksCardanoRawSDK {
    */
   public async getPoolMetadata(poolId: string): Promise<PoolMetadataResponse> {
     this.logger.info(`Getting pool metadata for ${poolId}`);
-    return await this.iagonApiService.getPoolMetadata(poolId);
+    return await this.provider.getPoolMetadata(poolId);
   }
 
   /**
@@ -2836,7 +2879,7 @@ export class FireblocksCardanoRawSDK {
    */
   public async getPoolDelegators(poolId: string): Promise<PoolDelegatorsResponse> {
     this.logger.info(`Getting pool delegators for ${poolId}`);
-    return await this.iagonApiService.getPoolDelegators(poolId);
+    return await this.provider.getPoolDelegators(poolId);
   }
 
   /**
@@ -2851,7 +2894,7 @@ export class FireblocksCardanoRawSDK {
     offset?: number
   ): Promise<PoolDelegatorsListResponse> {
     this.logger.info(`Getting pool delegators list for ${poolId}`);
-    return await this.iagonApiService.getPoolDelegatorsList(poolId, limit, offset);
+    return await this.provider.getPoolDelegatorsList(poolId, limit, offset);
   }
 
   /**
@@ -2860,7 +2903,7 @@ export class FireblocksCardanoRawSDK {
    */
   public async getPoolBlocks(poolId: string): Promise<PoolBlocksResponse> {
     this.logger.info(`Getting pool blocks for ${poolId}`);
-    return await this.iagonApiService.getPoolBlocks(poolId);
+    return await this.provider.getPoolBlocks(poolId);
   }
 
   /**
@@ -2881,7 +2924,7 @@ export class FireblocksCardanoRawSDK {
    * ```
    */
   public clearAssetInfoCache(policyId?: string, assetName?: string): void {
-    this.iagonApiService.clearAssetInfoCache(policyId, assetName);
+    this.provider.clearAssetInfoCache(policyId, assetName);
   }
 
   /**
@@ -2898,7 +2941,7 @@ export class FireblocksCardanoRawSDK {
    * ```
    */
   public getAssetCacheStats() {
-    return this.iagonApiService.getAssetCacheStats();
+    return this.provider.getAssetCacheStats();
   }
 
   /**

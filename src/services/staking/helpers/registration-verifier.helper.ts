@@ -4,12 +4,12 @@
  */
 
 import { Logger } from "../../../utils/index.js";
-import { IagonApiService } from "../../index.js";
+import type { ICardanoProvider } from "../../../providers/ICardanoProvider.js";
 import { REGISTRATION_VERIFICATION_DELAY_MS } from "../types/staking.interfaces.js";
 
 export class RegistrationVerifier {
   constructor(
-    private readonly iagonApiService: IagonApiService,
+    private readonly iagonApiService: ICardanoProvider,
     private readonly logger: Logger
   ) {}
 

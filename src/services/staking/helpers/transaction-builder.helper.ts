@@ -5,7 +5,7 @@
 
 import { Logger, buildPayload, calculateTtl } from "../../../utils/index.js";
 import { TransferResponse } from "../../../types/index.js";
-import { IagonApiService } from "../../index.js";
+import type { ICardanoProvider } from "../../../providers/ICardanoProvider.js";
 import {
   INetworkConfiguration,
   ITransactionSubmitter,
@@ -14,7 +14,7 @@ import {
 
 export class TransactionBuilder {
   constructor(
-    private readonly iagonApiService: IagonApiService,
+    private readonly iagonApiService: ICardanoProvider,
     private readonly networkConfig: INetworkConfiguration,
     private readonly logger: Logger
   ) {}
@@ -46,7 +46,7 @@ export class TransactionBuilder {
 }
 
 export class TransactionSubmitter implements ITransactionSubmitter {
-  constructor(private readonly iagonApiService: IagonApiService) {}
+  constructor(private readonly iagonApiService: ICardanoProvider) {}
 
   async submitTransaction(signedTx: Buffer, skipValidation: boolean): Promise<TransferResponse> {
     return await this.iagonApiService.submitTransfer(signedTx.toString("hex"), skipValidation);

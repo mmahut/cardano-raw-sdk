@@ -1,7 +1,8 @@
 import { TransactionRequest, VaultWalletAddress, SignedMessageSignature } from "@fireblocks/ts-sdk";
-import { IagonApiService } from "../services/iagon.api.service.js";
+import type { ICardanoProvider } from "../providers/ICardanoProvider.js";
 import { TransactionType, TransactionHistoryResponse } from "./index.js";
 import { TokenTransferSpec } from "./iagon/general.js";
+import type { GetTransactionHistoryOpts } from "./iagon/transactions.js";
 
 /**
  * Options for getting a single vault account address by index
@@ -31,19 +32,8 @@ export interface SubmitTransactionOpts {
   waitForCompletion?: boolean;
 }
 
-export interface GetTransactionHistoryOpts {
-  /** address for which to fetch transaction history */
-  address: string;
-  /** Optional: Limit number of results */
-  limit?: number;
-  /** Optional: Offset for pagination */
-  offset?: number;
-  /** Optional: Start slot for filtering transactions */
-  fromSlot?: number;
-}
-
 export interface fetchAndSelectUtxosForCntParams {
-  iagonApiService: IagonApiService;
+  iagonApiService: ICardanoProvider;
   address: string;
   tokenPolicyId: string;
   requiredTokenAmount: number;
@@ -53,7 +43,7 @@ export interface fetchAndSelectUtxosForCntParams {
 }
 
 export interface fetchAndSelectUtxosForAdaParams {
-  iagonApiService: IagonApiService;
+  iagonApiService: ICardanoProvider;
   address: string;
   /** Amount to send in lovelace */
   lovelaceAmount: number;
@@ -63,7 +53,7 @@ export interface fetchAndSelectUtxosForAdaParams {
 }
 
 export interface fetchAndSelectUtxosForMultiTokenParams {
-  iagonApiService: IagonApiService;
+  iagonApiService: ICardanoProvider;
   address: string;
   tokens: TokenTransferSpec[];
   transactionFee: number;

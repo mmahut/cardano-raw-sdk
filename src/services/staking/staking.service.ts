@@ -3,7 +3,8 @@
  * Orchestrates staking operations with clear separation of concerns
  */
 
-import { FireblocksService, IagonApiService } from "../index.js";
+import { FireblocksService } from "../index.js";
+import type { ICardanoProvider } from "../../providers/ICardanoProvider.js";
 
 import {
   Logger,
@@ -89,11 +90,11 @@ export class StakingService {
   private readonly registrationVerifier: RegistrationVerifier;
 
   // External services
-  private readonly iagonApiService: IagonApiService;
+  private readonly iagonApiService: ICardanoProvider;
 
   constructor(
     fireblocksService: FireblocksService,
-    iagonApiService: IagonApiService,
+    iagonApiService: ICardanoProvider,
     network: Networks = Networks.MAINNET
   ) {
     this.iagonApiService = iagonApiService;

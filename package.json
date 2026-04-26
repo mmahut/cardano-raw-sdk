@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --ext .ts",
     "test": "jest",
+    "test:integration": "jest --config jest.integration.config.js",
     "docs": "typedoc src"
   },
   "keywords": [],
@@ -42,6 +43,7 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
+    "@blockfrost/blockfrost-js": "^5.7.0",
     "@emurgo/cardano-serialization-lib-nodejs": "^15.0.3",
     "@fireblocks/ts-sdk": "^12.1.1",
     "axios": "^1.10.0",

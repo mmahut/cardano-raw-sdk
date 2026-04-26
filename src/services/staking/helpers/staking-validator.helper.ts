@@ -5,12 +5,12 @@
 
 import { Logger } from "../../../utils/index.js";
 import { SdkApiError } from "../../../types/index.js";
-import { IagonApiService } from "../../index.js";
+import type { ICardanoProvider } from "../../../providers/ICardanoProvider.js";
 import { IStakeAddressResolver, IStakingValidator } from "../types/staking.interfaces.js";
 
 export class StakingValidator implements IStakingValidator {
   constructor(
-    private readonly iagonApiService: IagonApiService,
+    private readonly iagonApiService: ICardanoProvider,
     private readonly addressResolver: IStakeAddressResolver,
     private readonly logger: Logger
   ) {}

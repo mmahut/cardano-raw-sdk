@@ -10,7 +10,8 @@ import {
   formatWithDecimals,
 } from "../../../utils/index.js";
 import { SdkApiError } from "../../../types/index.js";
-import { FireblocksService, IagonApiService } from "../../index.js";
+import { FireblocksService } from "../../index.js";
+import type { ICardanoProvider } from "../../../providers/ICardanoProvider.js";
 import {
   INetworkConfiguration,
   IUtxoProvider,
@@ -20,7 +21,7 @@ import {
 export class UtxoProvider implements IUtxoProvider {
   constructor(
     private readonly fireblocksService: FireblocksService,
-    private readonly iagonApiService: IagonApiService,
+    private readonly iagonApiService: ICardanoProvider,
     private readonly networkConfig: INetworkConfiguration,
     private readonly logger: Logger
   ) {}

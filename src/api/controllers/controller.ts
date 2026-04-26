@@ -55,23 +55,19 @@ export class ApiController {
     this.sdkManager = sdkManager;
   }
 
-  public getIagonHealth = async (req: Request, res: Response) => {
+  public getProviderHealth = async (_req: Request, res: Response) => {
     try {
-      const iagonApiKey = process.env.IAGON_API_KEY;
-      if (!iagonApiKey) {
-        return res.status(500).json({
-          success: false,
-          error: "IAGON_API_KEY is not configured",
-        });
-      }
-
-      const result = await this.sdkManager.withSdk("0", (sdk) => sdk.checkIagonHealth());
-
-      this.logger.info(`Iagon health check successful`);
+      const result = await this.sdkManager.withSdk("0", (sdk) => sdk.checkProviderHealth());
+      this.logger.info("Provider health check successful");
       res.status(200).json(result);
     } catch (error: unknown) {
-      this.handleError(error, res, "getIagonHealth");
+      this.handleError(error, res, "getProviderHealth");
     }
+  };
+
+  /** @deprecated Use getProviderHealth */
+  public getIagonHealth = async (req: Request, res: Response) => {
+    return this.getProviderHealth(req, res);
   };
 
   public getBalanceByAddress = async (req: Request, res: Response) => {

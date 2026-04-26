@@ -3,7 +3,7 @@ import path, { dirname } from "path";
 import { BasePath, ConfigurationOptions } from "@fireblocks/ts-sdk";
 import express, { Request, Response } from "express";
 
-import { config, Logger } from "./utils/index.js";
+import { config, getConfig, buildProviderConfig, Logger } from "./utils/index.js";
 import { getSwaggerSpec, swaggerUi } from "./utils/swagger.js";
 import { SdkManager } from "./pool/sdkManager.js";
 import { configureRouter } from "./api/router.js";
@@ -13,14 +13,12 @@ import { Networks } from "./types/index.js";
 const logger = new Logger("app:server-setup");
 
 const startServer = () => {
-  // Validate required environment variables for server mode
-  ["FIREBLOCKS_API_USER_KEY", "FIREBLOCKS_API_USER_SECRET_KEY_PATH", "IAGON_API_KEY"].forEach(
-    (key) => {
-      if (process.env[key] === undefined || process.env[key] === "") {
-        throw new Error(`Missing required environment variable: ${key}`);
-      }
+  // Validate Fireblocks required environment variables
+  ["FIREBLOCKS_API_USER_KEY", "FIREBLOCKS_API_USER_SECRET_KEY_PATH"].forEach((key) => {
+    if (process.env[key] === undefined || process.env[key] === "") {
+      throw new Error(`Missing required environment variable: ${key}`);
     }
-  );
+  });
 
   const app = express();
 
@@ -49,8 +47,8 @@ const startServer = () => {
   // Get network from environment variable
   const network = (process.env.CARDANO_NETWORK as Networks) || Networks.MAINNET;
 
-  // Get Iagon API key from environment variable
-  const iagonApiKey = process.env.IAGON_API_KEY || "";
+  // Build provider config from environment variables
+  const providerConfig = buildProviderConfig(getConfig());
 
   // Initialize SDK Manager with pool configuration
   const sdkManager = new SdkManager(
@@ -70,7 +68,7 @@ const startServer = () => {
         fireblocksConfig,
         vaultAccountId,
         network,
-        iagonApiKey,
+        providerConfig,
       })
   );
 

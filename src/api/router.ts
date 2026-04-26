@@ -29,15 +29,15 @@ export const configureRouter = (sdkManager: SdkManager): Router => {
   const apiController = new ApiController(sdkManager);
 
   /**
-   * IAGON HEALTH CHECK
+   * PROVIDER HEALTH CHECK
    */
 
   /**
    * @swagger
-   * /api/services/iagon/health:
+   * /api/health:
    *   get:
-   *     summary: Check Iagon API health status
-   *     description: Performs a health check on the Iagon API service to verify connectivity and availability
+   *     summary: Check blockchain provider health status
+   *     description: Performs a health check on the configured blockchain data provider (Iagon, Blockfrost, or Koios)
    *     tags: [Health]
    *     responses:
    *       200:
@@ -49,7 +49,6 @@ export const configureRouter = (sdkManager: SdkManager): Router => {
    *               properties:
    *                 success:
    *                   type: boolean
-   *                   description: Indicates if the Iagon API is healthy
    *                   example: true
    *                 data:
    *                   type: object
@@ -57,32 +56,24 @@ export const configureRouter = (sdkManager: SdkManager): Router => {
    *                     status:
    *                       type: string
    *                       enum: [healthy, unhealthy]
-   *                       description: Health status of the Iagon API
    *                       example: healthy
    *                     timestamp:
    *                       type: string
    *                       format: date-time
-   *                       description: ISO 8601 timestamp of the health check
-   *                       example: "2024-01-15T10:30:00.000Z"
-   *       500:
-   *         description: Health check failed
-   *         content:
-   *           application/json:
-   *             schema:
-   *               type: object
-   *               properties:
-   *                 success:
-   *                   type: boolean
-   *                   example: false
-   *                 data:
-   *                   type: object
-   *                   properties:
-   *                     status:
-   *                       type: string
-   *                       example: unhealthy
-   *                     timestamp:
-   *                       type: string
-   *                       format: date-time
+   */
+  router.get("/health", apiController.getProviderHealth);
+
+  /**
+   * @swagger
+   * /api/services/iagon/health:
+   *   get:
+   *     deprecated: true
+   *     summary: Check provider health status (deprecated — use /api/health)
+   *     description: Deprecated alias for GET /api/health. Retained for backward compatibility.
+   *     tags: [Health]
+   *     responses:
+   *       200:
+   *         description: Health check completed
    */
   router.get("/services/iagon/health", apiController.getIagonHealth);
 

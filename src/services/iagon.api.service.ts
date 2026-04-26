@@ -2,6 +2,7 @@ import axios from "axios";
 import https from "https";
 import { Logger, ErrorHandler, decodeAssetName } from "../utils/index.js";
 import { iagonBaseUrl } from "../constants.js";
+import type { ICardanoProvider } from "../providers/ICardanoProvider.js";
 import {
   BalanceResponse,
   getBalanceByAddressOpts,
@@ -40,7 +41,7 @@ interface CachedAssetInfo {
   timestamp: number;
 }
 
-export class IagonApiService {
+export class IagonApiService implements ICardanoProvider {
   private readonly logger = new Logger("services:iagon-api-service");
   private network: Networks;
   private readonly iagonBaseUrl = iagonBaseUrl;

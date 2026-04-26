@@ -19,7 +19,7 @@ import {
   DataCost,
 } from "@emurgo/cardano-serialization-lib-nodejs";
 import { toHex } from "./general.js";
-import { IagonApiService } from "../services/index.js";
+import type { ICardanoProvider } from "../providers/ICardanoProvider.js";
 import {
   CntTransactionOutputsParams,
   MultiTokenTransactionOutputsParams,
@@ -234,7 +234,7 @@ export const fetchAndSelectUtxosForCnt = async (params: fetchAndSelectUtxosForCn
 };
 
 export const fetchUtxos = async (
-  iagonApiService: IagonApiService,
+  iagonApiService: ICardanoProvider,
   address: string
 ): Promise<UtxoData[]> => {
   try {
@@ -544,7 +544,7 @@ export const buildTransaction = ({
 };
 
 export const submitTransaction = async (
-  iagonApiService: IagonApiService,
+  iagonApiService: ICardanoProvider,
   signedTx: Transaction
 ): Promise<string> => {
   try {
@@ -1197,7 +1197,7 @@ export const buildConsolidationTransactionWithCalculatedFee = (
  * @returns Promise resolving to balance information including total, confirmed and unconfirmed amounts
  */
 export const calculateBalance = async (
-  iagonApiService: IagonApiService,
+  iagonApiService: ICardanoProvider,
   policyId: string,
   tokenName: string,
   addresses: string[]
